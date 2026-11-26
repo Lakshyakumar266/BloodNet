@@ -1,5 +1,9 @@
 import { forwardRef, useImperativeHandle, useCallback } from "react";
-import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
+import {
+  useTriggerHoverAnimation,
+  type AnimatedIconHandle,
+  type AnimatedIconProps,
+} from "./types";
 import { motion, useAnimate } from "motion/react";
 
 const UsersGroupIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
@@ -98,6 +102,8 @@ const UsersGroupIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
       stopAnimation: stop,
     }));
 
+    useTriggerHoverAnimation(scope, start, stop);
+
     return (
       <motion.svg
         ref={scope}
@@ -110,9 +116,7 @@ const UsersGroupIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className={`cursor-pointer ${className}`}
-        onHoverStart={start}
-        onHoverEnd={stop}
+        className={className}
       >
         <path stroke="none" d="M0 0h24v24H0z" fill="none" />
 

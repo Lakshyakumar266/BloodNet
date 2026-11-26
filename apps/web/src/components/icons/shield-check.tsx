@@ -1,5 +1,9 @@
 import { forwardRef, useImperativeHandle, useCallback } from "react";
-import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
+import {
+  useTriggerHoverAnimation,
+  type AnimatedIconHandle,
+  type AnimatedIconProps,
+} from "./types";
 import { motion, useAnimate } from "motion/react";
 
 const ShieldCheck = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
@@ -37,11 +41,11 @@ const ShieldCheck = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
       stopAnimation: stop,
     }));
 
+    useTriggerHoverAnimation(scope, start, stop);
+
     return (
       <motion.svg
         ref={scope}
-        onHoverStart={start}
-        onHoverEnd={stop}
         xmlns="http://www.w3.org/2000/svg"
         width={size}
         height={size}
@@ -51,7 +55,7 @@ const ShieldCheck = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className={`cursor-pointer ${className}`}
+        className={className}
         style={{ overflow: "visible" }}
       >
         <motion.path

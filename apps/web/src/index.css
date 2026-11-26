@@ -75,6 +75,10 @@ body {
   outline-offset: 2px;
 }
 
+.composer-textarea:focus-visible {
+  outline: none;
+}
+
 button:active,
 [role="button"]:active {
   transform: translateY(1px);

@@ -1,5 +1,9 @@
 import { forwardRef, useImperativeHandle } from "react";
-import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
+import {
+  useTriggerHoverAnimation,
+  type AnimatedIconHandle,
+  type AnimatedIconProps,
+} from "./types";
 import { motion, useAnimate } from "motion/react";
 
 const CopyIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
@@ -32,20 +36,12 @@ const CopyIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
       };
     });
 
-    const handleHoverStart = () => {
-      start();
-    };
-
-    const handleHoverEnd = () => {
-      stop();
-    };
+    useTriggerHoverAnimation(scope, start, stop);
 
     return (
       <motion.div
         ref={scope}
-        onHoverStart={handleHoverStart}
-        onHoverEnd={handleHoverEnd}
-        className={`inline-flex cursor-pointer items-center justify-center ${className}`}
+        className={`inline-flex items-center justify-center ${className}`}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

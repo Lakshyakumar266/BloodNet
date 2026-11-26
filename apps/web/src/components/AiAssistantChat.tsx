@@ -1,6 +1,6 @@
 import type { BloodNetApiClient } from '@bloodnet/api-client';
 import type { AssistantToolTrace } from '@bloodnet/contracts';
-import { Check, CheckCircle2, RotateCcw, Wrench, X } from 'lucide-react';
+import { Check, CheckCircle2, Loader2, RotateCcw, Wrench, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -66,10 +66,19 @@ export function AiAssistantChat({
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const maxHeight = compact ? 112 : 160;
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+  }, [input, compact]);
 
   async function sendQuestion(text: string) {
     const trimmed = text.trim();
@@ -205,7 +214,7 @@ export function AiAssistantChat({
                 How can I help your blood bank today?
               </h3>
               <p className="text-sm text-muted-foreground max-w-lg mx-auto">
-                Ask about hospital stock, shortage risks, or workflow rules — or tell me to create a request, approve a transfer, or log usage.
+                Ask about hospital stock, shortage risks, or workflow rules, or tell me to create a request, approve a transfer, or log usage.
               </p>
             </div>
 
@@ -328,7 +337,7 @@ export function AiAssistantChat({
             <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <SparklesIcon size={15} className="animate-pulse" />
             </span>
-            <span>Running BloodNet tools and checking live hospital records...</span>
+            <span>Running BloodNet tools and checking live hospital records…</span>
           </div>
         )}
         <div ref={bottomRef} />
@@ -336,16 +345,18 @@ export function AiAssistantChat({
     );
   }
 
+  const rootContainerClass = compact
+    ? 'flex flex-col h-full rounded-2xl border border-border bg-card overflow-hidden'
+    : 'flex flex-col flex-1 min-h-0 bg-background';
+
+  const composerFormClass = compact
+    ? 'flex flex-col'
+    : 'max-w-3xl mx-auto flex flex-col rounded-2xl border border-input bg-card transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/20';
+
   return (
-    <div
-      className={
-        compact
-          ? 'flex flex-col h-full rounded-2xl border border-border bg-card overflow-hidden'
-          : 'flex flex-col flex-1 min-h-0 bg-background'
-      }
-    >
+    <div className={rootContainerClass}>
       {compact ? (
-        <div className="shrink-0 px-4 py-3 border-b border-border flex items-center justify-between gap-2 bg-card text-foreground">
+        <div className="shrink-0 px-4 py-3 flex items-center justify-between gap-2 text-foreground shadow-[inset_0_-1px_0_0_var(--border)]">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <SparklesIcon size={15} />
@@ -377,14 +388,14 @@ export function AiAssistantChat({
         </div>
       ) : (
         messages.length > 0 && (
-          <div className="shrink-0 px-4 sm:px-8 py-2 border-b border-border/60 flex items-center justify-between bg-background">
+          <div className="shrink-0 px-4 sm:px-8 py-2 shadow-[inset_0_-1px_0_0_var(--border)] flex items-center justify-between bg-background">
             <span className="text-xs font-medium text-muted-foreground">
               Conversation grounded in live BloodNet tools
             </span>
             <button
               type="button"
               onClick={() => setMessages([])}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground hover:bg-secondary/80 cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
               <span>New chat</span>
@@ -400,35 +411,99 @@ export function AiAssistantChat({
       <div
         className={
           compact
-            ? 'shrink-0 p-3 border-t border-border bg-card'
-            : 'shrink-0 px-4 sm:px-8 pb-5 pt-2 bg-background'
+            ? 'shrink-0 border-t border-border'
+            : 'shrink-0 px-4 sm:px-8 pb-4 pt-2 bg-background'
         }
       >
         <form
           onSubmit={handleSubmit}
-          className={
-            compact
-              ? 'flex items-end gap-2 rounded-xl border border-input bg-background px-3 py-2 focus-within:border-primary'
-              : 'max-w-3xl mx-auto flex items-end gap-2 rounded-2xl border border-input bg-card px-4 py-3 shadow-xs focus-within:border-primary'
-          }
+          onClick={() => textareaRef.current?.focus()}
+          className={composerFormClass}
         >
-          <textarea
-            rows={compact ? 1 : 2}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Message BloodNet AI — ask a question or give a coordinator instruction..."
-            disabled={sending}
-            className="flex-1 resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none max-h-36"
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            aria-label="Send message"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 cursor-pointer transition-colors"
+          <div className={compact ? 'px-3 pt-2.5 pb-1' : 'px-4 pt-3.5 pb-1.5'}>
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              aria-label="Message BloodNet AI"
+              placeholder={
+                compact
+                  ? 'Ask BloodNet Copilot or give an instruction…'
+                  : 'Message BloodNet AI: ask a question or give a coordinator instruction…'
+              }
+              disabled={sending}
+              className={
+                compact
+                  ? 'composer-textarea block w-full resize-none overflow-y-auto bg-transparent text-base sm:text-sm leading-5 text-foreground placeholder:text-muted-foreground max-h-28 disabled:opacity-60'
+                  : 'composer-textarea block w-full resize-none overflow-y-auto bg-transparent text-base sm:text-sm leading-6 text-foreground placeholder:text-muted-foreground max-h-40 disabled:opacity-60'
+              }
+            />
+          </div>
+
+          <div
+            className={
+              compact
+                ? 'flex items-center justify-between gap-2 px-3 pb-2 pt-1'
+                : 'flex items-center justify-between gap-3 px-3.5 pb-2.5 pt-1'
+            }
           >
-            <SendIcon size={16} />
-          </button>
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground min-w-0">
+              <span
+                className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
+                  sending ? 'bg-destructive animate-pulse' : 'bg-primary'
+                }`}
+              />
+              <span className="truncate">
+                {sending ? 'Running tools…' : 'Live tools active'}
+              </span>
+              {!compact && (
+                <span className="hidden sm:inline text-border">·</span>
+              )}
+              {!compact && (
+                <span className="hidden sm:inline">
+                  Enter to send, Shift+Enter for new line
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {input.length > 0 && !sending && (
+                <button
+                  type="button"
+                  aria-label="Clear draft"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setInput('');
+                    textareaRef.current?.focus();
+                  }}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer transition-colors"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={sending || !input.trim()}
+                aria-label="Send message"
+                className={
+                  compact
+                    ? 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors'
+                    : 'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors'
+                }
+              >
+                {sending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    <SendIcon size={15} />
+                    {!compact && <span>Send</span>}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </form>
         {!compact && (
           <p className="max-w-3xl mx-auto text-center text-[11px] text-muted-foreground mt-2">

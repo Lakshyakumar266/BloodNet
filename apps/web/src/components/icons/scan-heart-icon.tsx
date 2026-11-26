@@ -1,5 +1,9 @@
 import { forwardRef, useImperativeHandle, useCallback } from "react";
-import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
+import {
+  useTriggerHoverAnimation,
+  type AnimatedIconHandle,
+  type AnimatedIconProps,
+} from "./types";
 import { motion, useAnimate } from "motion/react";
 
 const ScanHeartIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
@@ -27,6 +31,8 @@ const ScanHeartIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
       stopAnimation: stop,
     }));
 
+    useTriggerHoverAnimation(scope, start, stop);
+
     return (
       <motion.svg
         ref={scope}
@@ -39,9 +45,7 @@ const ScanHeartIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className={`cursor-pointer ${className}`}
-        onHoverStart={start}
-        onHoverEnd={stop}
+        className={className}
       >
         <motion.path className="corners" d="M17 3h2a2 2 0 0 1 2 2v2" />
         <motion.path className="corners" d="M21 17v2a2 2 0 0 1-2 2h-2" />

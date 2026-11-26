@@ -1,5 +1,9 @@
 import { forwardRef, useImperativeHandle, useCallback } from "react";
-import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
+import {
+  useTriggerHoverAnimation,
+  type AnimatedIconHandle,
+  type AnimatedIconProps,
+} from "./types";
 import { motion, useAnimate } from "motion/react";
 
 const FilledBellIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
@@ -43,17 +47,17 @@ const FilledBellIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
       stopAnimation: stop,
     }));
 
+    useTriggerHoverAnimation(scope, start, stop);
+
     return (
       <motion.svg
         ref={scope}
-        className={`cursor-pointer ${className}`}
+        className={className}
         xmlns="http://www.w3.org/2000/svg"
         width={size}
         height={size}
         viewBox="0 0 24 24"
         fill={color}
-        onHoverStart={start}
-        onHoverEnd={stop}
       >
         <path stroke="none" d="M0 0h24v24H0z" fill="none" />
 
