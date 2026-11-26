@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { loadServerEnv } from '@bloodnet/config';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -127,5 +130,49 @@ describe('@bloodnet/server API foundation', () => {
 
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('INVALID_EXPIRY_WINDOW');
+  });
+});
+
+describe('@bloodnet/server static SPA hosting', () => {
+  const staticDir = mkdtempSync(path.join(tmpdir(), 'bloodnet-static-'));
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeAll(async () => {
+    mkdirSync(path.join(staticDir, 'assets'), { recursive: true });
+    writeFileSync(path.join(staticDir, 'index.html'), '<!doctype html><html><body>BloodNet SPA</body></html>');
+    writeFileSync(path.join(staticDir, 'assets', 'app.js'), 'console.log("ok");');
+
+    const env = loadServerEnv({
+      NODE_ENV: 'test',
+      JWT_SECRET: 'test-secret-key-at-least-32-chars-long',
+      SERVE_STATIC_WEB: 'true',
+      STATIC_WEB_DIR: staticDir,
+    });
+    app = await buildApp({ env, dbConnection: null });
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(staticDir, { recursive: true, force: true });
+  });
+
+  it('serves built SPA assets and falls back to index.html while keeping /api 404s', async () => {
+    const rootRes = await app.inject({ method: 'GET', url: '/' });
+    expect(rootRes.statusCode).toBe(200);
+    expect(rootRes.headers['content-type']).toContain('text/html');
+    expect(rootRes.body).toContain('BloodNet SPA');
+
+    const assetRes = await app.inject({ method: 'GET', url: '/assets/app.js' });
+    expect(assetRes.statusCode).toBe(200);
+    expect(assetRes.headers['content-type']).toContain('application/javascript');
+    expect(assetRes.headers['cache-control']).toContain('immutable');
+
+    const spaRouteRes = await app.inject({ method: 'GET', url: '/map-forecasts' });
+    expect(spaRouteRes.statusCode).toBe(200);
+    expect(spaRouteRes.body).toContain('BloodNet SPA');
+
+    const apiMissingRes = await app.inject({ method: 'GET', url: '/api/v1/does-not-exist' });
+    expect(apiMissingRes.statusCode).toBe(404);
   });
 });

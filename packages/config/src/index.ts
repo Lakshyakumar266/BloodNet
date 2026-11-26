@@ -43,6 +43,8 @@ export const ServerEnvSchema = CommonEnvSchema.extend({
   SERVER_HOST: z.string().min(1).default('0.0.0.0'),
   SERVER_PORT: z.coerce.number().int().positive().max(65535).default(4000),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  SERVE_STATIC_WEB: BooleanFlagSchema,
+  STATIC_WEB_DIR: OptionalNonEmptyString,
   JWT_SECRET: z
     .string()
     .min(8)
@@ -51,12 +53,14 @@ export const ServerEnvSchema = CommonEnvSchema.extend({
   ML_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
   ...LlmEnvFields,
 }).superRefine((val, ctx) => {
-  if (val.NODE_ENV === 'production' && val.JWT_SECRET.length < 16) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['JWT_SECRET'],
-      message: 'JWT_SECRET must be at least 16 characters in production.',
-    });
+  if (val.NODE_ENV === 'production') {
+    if (val.JWT_SECRET === 'dev-only-jwt-secret-replace-in-production' || val.JWT_SECRET.length < 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['JWT_SECRET'],
+        message: 'Production JWT_SECRET must be a unique secret of at least 32 characters.',
+      });
+    }
   }
 });
 
@@ -156,7 +160,11 @@ export function loadServerEnv(env?: Record<string, string | undefined>): ServerE
   if (!env) {
     loadWorkspaceEnvFile();
   }
-  const parsed = ServerEnvSchema.safeParse(env ?? process.env);
+  const baseEnv = env ?? process.env;
+  const parsed = ServerEnvSchema.safeParse({
+    ...baseEnv,
+    SERVER_PORT: baseEnv.PORT ?? baseEnv.SERVER_PORT,
+  });
   if (!parsed.success) {
     throw new Error(`Invalid server environment configuration: ${parsed.error.message}`);
   }

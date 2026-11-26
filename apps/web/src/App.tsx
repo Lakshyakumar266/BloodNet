@@ -28,7 +28,10 @@ import { playAlertPing } from './lib/alert-ping';
 import { formatRoleName, NAVIGATION_ITEMS, type NavSectionId } from './navigation';
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000';
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.PROD && typeof window !== 'undefined'
+    ? window.location.origin
+    : 'http://localhost:4000');
 const TOKEN_STORAGE_KEY = 'bloodnet_jwt_token';
 
 interface AlertToast {

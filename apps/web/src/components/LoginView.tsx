@@ -41,6 +41,8 @@ const TEAM_ACCOUNTS: readonly TeamMemberAccount[] = [
   },
 ];
 
+const DEMO_ACCESS_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD ?? '';
+
 export function LoginView({
   onLogin,
   serviceHealthy,
@@ -48,8 +50,8 @@ export function LoginView({
   onLogin: (email: string, password: string) => Promise<void>;
   serviceHealthy: boolean;
 }) {
-  const [email, setEmail] = useState('admin@bloodnet.example');
-  const [password, setPassword] = useState('BloodNet@2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -66,13 +68,17 @@ export function LoginView({
     }
   }
 
-  async function handleQuickSignIn(accountEmail: string) {
+  async function handleQuickSelect(accountEmail: string) {
     setEmail(accountEmail);
-    setPassword('BloodNet@2026');
     setError(null);
+    if (!DEMO_ACCESS_PASSWORD) {
+      document.getElementById('login-password')?.focus();
+      return;
+    }
+    setPassword(DEMO_ACCESS_PASSWORD);
     setSubmitting(true);
     try {
-      await onLogin(accountEmail, 'BloodNet@2026');
+      await onLogin(accountEmail, DEMO_ACCESS_PASSWORD);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in');
     } finally {
@@ -153,28 +159,45 @@ export function LoginView({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <form onSubmit={handleSubmit} className="space-y-3.5">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-foreground">Work email</span>
+            <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+              <div className="space-y-1.5">
+                <label htmlFor="login-email" className="block text-xs font-medium text-foreground">
+                  Work email
+                </label>
                 <Input
+                  id="login-email"
                   type="email"
+                  autoComplete="email"
+                  placeholder="coordinator@hospital.example"
                   required
+                  aria-invalid={error ? 'true' : undefined}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
-              </label>
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-foreground">Password</span>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="login-password" className="block text-xs font-medium text-foreground">
+                  Password
+                </label>
                 <Input
+                  id="login-password"
                   type="password"
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
                   required
+                  aria-invalid={error ? 'true' : undefined}
+                  aria-describedby={error ? 'login-error' : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
-              </label>
+              </div>
 
               {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+                <div
+                  id="login-error"
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900"
+                >
                   {error}
                 </div>
               )}
@@ -186,7 +209,7 @@ export function LoginView({
 
             <div className="pt-4 border-t border-border space-y-2.5">
               <div className="text-xs font-medium text-muted-foreground">
-                Quick-access hospital accounts
+                Quick-fill coordinator email
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {TEAM_ACCOUNTS.map((acct) => (
@@ -194,7 +217,7 @@ export function LoginView({
                     key={acct.email}
                     type="button"
                     disabled={submitting}
-                    onClick={() => void handleQuickSignIn(acct.email)}
+                    onClick={() => void handleQuickSelect(acct.email)}
                     className="rounded-lg border border-border bg-secondary/45 px-3 py-2.5 text-left transition-colors hover:border-primary hover:bg-accent cursor-pointer disabled:opacity-50"
                   >
                     <div className="flex items-center justify-between gap-2">

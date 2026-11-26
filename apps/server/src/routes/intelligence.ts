@@ -24,6 +24,7 @@ import {
   ASSISTANT_TOOL_DEFINITIONS,
   createAssistantToolExecutor,
 } from '../assistant-tools.js';
+import { createRateLimiter } from '../rate-limit.js';
 import { requireDb, type WsBroadcaster } from './helpers.js';
 
 export function registerIntelligenceRoutes(
@@ -34,6 +35,11 @@ export function registerIntelligenceRoutes(
 ): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
   const llm = createLlmProvider(env);
+  const assistantRateLimiter = createRateLimiter({
+    keyPrefix: 'assistant',
+    windowMs: 60_000,
+    maxRequests: 30,
+  });
 
   typed.get(
     '/api/v1/dashboard/summary',
@@ -51,16 +57,44 @@ export function registerIntelligenceRoutes(
     async (request, reply) => {
       if (!requireDb(dbConnection, reply)) return;
       const now = new Date();
-      const soonCutoffMs = now.getTime() + 72 * 60 * 60 * 1000;
+      const nowIso = now.toISOString();
+      const soonIso = new Date(now.getTime() + 72 * 60 * 60 * 1000).toISOString();
       const orgFilter =
         request.user.role === 'NETWORK_ADMIN'
           ? {}
           : { organizationId: request.user.organizationId ?? '__none__' };
+      const eligibleUnitFilter = {
+        ...orgFilter,
+        status: 'AVAILABLE' as const,
+        screeningStatus: 'CLEARED' as const,
+        reservedForRequestId: null,
+        expiresAt: { $gt: nowIso },
+      };
 
-      const [orgs, units, risks, alerts, requests, transfers] = await Promise.all([
+      const [
+        orgs,
+        totalAvailableUnits,
+        expiringSoonUnits,
+        criticalRiskCount,
+        highRiskCount,
+        alerts,
+        requests,
+        transfers,
+      ] = await Promise.all([
         dbConnection.collections.organizations.countDocuments({ isActive: true }),
-        dbConnection.collections.bloodUnits.find(orgFilter).toArray(),
-        dbConnection.collections.shortageRisks.find(orgFilter).toArray(),
+        dbConnection.collections.bloodUnits.countDocuments(eligibleUnitFilter),
+        dbConnection.collections.bloodUnits.countDocuments({
+          ...eligibleUnitFilter,
+          expiresAt: { $gt: nowIso, $lte: soonIso },
+        }),
+        dbConnection.collections.shortageRisks.countDocuments({
+          ...orgFilter,
+          riskLevel: 'CRITICAL',
+        }),
+        dbConnection.collections.shortageRisks.countDocuments({
+          ...orgFilter,
+          riskLevel: 'HIGH',
+        }),
         dbConnection.collections.alerts.countDocuments({ ...orgFilter, isRead: false }),
         dbConnection.collections.bloodRequests.countDocuments(
           request.user.role === 'NETWORK_ADMIN'
@@ -83,21 +117,16 @@ export function registerIntelligenceRoutes(
         ),
       ]);
 
-      const eligibleUnits = units.filter((u) => isUnitEligibleForSupply(u, now));
-      const expiringSoonUnits = eligibleUnits.filter(
-        (u) => new Date(u.expiresAt).getTime() <= soonCutoffMs
-      ).length;
-
       return {
         totalOrganizations: orgs,
-        totalAvailableUnits: eligibleUnits.length,
+        totalAvailableUnits,
         expiringSoonUnits,
-        criticalRiskCount: risks.filter((r) => r.riskLevel === 'CRITICAL').length,
-        highRiskCount: risks.filter((r) => r.riskLevel === 'HIGH').length,
+        criticalRiskCount,
+        highRiskCount,
         unreadAlertsCount: alerts,
         pendingRequestsCount: requests,
         activeTransfersCount: transfers,
-        lastUpdatedAt: now.toISOString(),
+        lastUpdatedAt: nowIso,
       };
     }
   );
@@ -448,7 +477,7 @@ export function registerIntelligenceRoutes(
   typed.post(
     '/api/v1/assistant/explain',
     {
-      preHandler: [requireAuth()],
+      preHandler: [requireAuth(), assistantRateLimiter],
       schema: {
         tags: ['Intelligence'],
         summary: 'Generate grounded natural-language analytical explanation via OpenRouter/Mistral',
@@ -477,10 +506,38 @@ export function registerIntelligenceRoutes(
           : { organizationId: request.user.organizationId ?? '__none__' };
 
       const [orgs, units, risks, actorUser] = await Promise.all([
-        dbConnection.collections.organizations.find({ isActive: true }).toArray(),
-        dbConnection.collections.bloodUnits.find(orgFilter).toArray(),
-        dbConnection.collections.shortageRisks.find(orgFilter).toArray(),
-        dbConnection.collections.users.findOne({ id: request.user.userId }),
+        dbConnection.collections.organizations
+          .find({ isActive: true }, { projection: { id: 1, name: 1 } })
+          .toArray(),
+        dbConnection.collections.bloodUnits
+          .find(orgFilter, {
+            projection: {
+              organizationId: 1,
+              bloodGroup: 1,
+              component: 1,
+              status: 1,
+              screeningStatus: 1,
+              reservedForRequestId: 1,
+              expiresAt: 1,
+            },
+          })
+          .toArray(),
+        dbConnection.collections.shortageRisks
+          .find(orgFilter, {
+            projection: {
+              organizationId: 1,
+              bloodGroup: 1,
+              component: 1,
+              riskLevel: 1,
+              shortfallUnits: 1,
+            },
+          })
+          .limit(200)
+          .toArray(),
+        dbConnection.collections.users.findOne(
+          { id: request.user.userId },
+          { projection: { passwordHash: 0 } }
+        ),
       ]);
 
       const orgMap = new Map(orgs.map((o) => [o.id, o.name]));

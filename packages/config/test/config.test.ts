@@ -40,4 +40,16 @@ describe('@bloodnet/config', () => {
     expect(mistral.baseUrl).toBe('https://api.mistral.ai/v1');
     expect(mistral.model).toBe('mistral-small-latest');
   });
+
+  it('prefers Railway PORT override and parses SERVE_STATIC_WEB', () => {
+    const env = loadServerEnv({
+      PORT: '8080',
+      SERVER_PORT: '4000',
+      SERVE_STATIC_WEB: 'true',
+      STATIC_WEB_DIR: '/app/apps/web/dist',
+    });
+    expect(env.SERVER_PORT).toBe(8080);
+    expect(env.SERVE_STATIC_WEB).toBe(true);
+    expect(env.STATIC_WEB_DIR).toBe('/app/apps/web/dist');
+  });
 });

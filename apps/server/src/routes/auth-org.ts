@@ -24,16 +24,23 @@ import {
   verifyPassword,
 } from '../auth.js';
 import { requireDb, writeAuditLog } from './helpers.js';
+import { createRateLimiter } from '../rate-limit.js';
 
 export function registerAuthAndOrgRoutes(
   app: FastifyInstance,
   dbConnection: DatabaseConnection | null
 ): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
+  const loginRateLimiter = createRateLimiter({
+    keyPrefix: 'auth-login',
+    windowMs: 60_000,
+    maxRequests: 20,
+  });
 
   typed.post(
     '/api/v1/auth/login',
     {
+      preHandler: [loginRateLimiter],
       schema: {
         tags: ['Auth'],
         summary: 'Authenticate user and issue JWT',
@@ -321,7 +328,11 @@ export function registerAuthAndOrgRoutes(
           ? {}
           : { organizationId: request.user.organizationId ?? '__none__' };
 
-      const users = await dbConnection.collections.users.find(filter).sort({ fullName: 1 }).toArray();
+      const users = await dbConnection.collections.users
+        .find(filter, { projection: { passwordHash: 0 } })
+        .sort({ fullName: 1 })
+        .limit(200)
+        .toArray();
       return {
         items: users.map((u) => ({
           id: u.id,

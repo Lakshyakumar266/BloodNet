@@ -15,42 +15,53 @@ async function scanExpiringInventory(dbConnection: DatabaseConnection): Promise<
   const nowIso = now.toISOString();
   const soonIso = new Date(now.getTime() + 72 * 60 * 60 * 1000).toISOString();
 
-  // 1. Transition past-expiry AVAILABLE units to EXPIRED cleanly with movement history
+  // 1. Batch-transition past-expiry AVAILABLE units to EXPIRED and write audit movements
   const expiredUnits = await dbConnection.collections.bloodUnits
-    .find({ status: 'AVAILABLE', expiresAt: { $lte: nowIso } })
+    .find(
+      { status: 'AVAILABLE', expiresAt: { $lte: nowIso } },
+      { projection: { id: 1, organizationId: 1 } }
+    )
     .limit(100)
     .toArray();
 
-  for (const unit of expiredUnits) {
-    const modified = await dbConnection.collections.bloodUnits.findOneAndUpdate(
-      { id: unit.id, status: 'AVAILABLE' },
+  if (expiredUnits.length > 0) {
+    const expiredIds = expiredUnits.map((unit) => unit.id);
+    const updateResult = await dbConnection.collections.bloodUnits.updateMany(
+      { id: { $in: expiredIds }, status: 'AVAILABLE' },
       { $set: { status: 'EXPIRED', updatedAt: nowIso } }
     );
-    if (!modified) continue;
 
-    await dbConnection.collections.inventoryMovements.insertOne({
-      id: randomUUID(),
-      unitId: unit.id,
-      organizationId: unit.organizationId,
-      movementType: 'EXPIRED',
-      previousStatus: 'AVAILABLE',
-      newStatus: 'EXPIRED',
-      performedByUserId: 'system-worker',
-      relatedRequestId: null,
-      relatedTransferId: null,
-      reason: 'Automated expiry reconciliation',
-      occurredAt: nowIso,
-    });
+    if (updateResult.modifiedCount > 0) {
+      await dbConnection.collections.inventoryMovements.insertMany(
+        expiredUnits.map((unit) => ({
+          id: randomUUID(),
+          unitId: unit.id,
+          organizationId: unit.organizationId,
+          movementType: 'EXPIRED' as const,
+          previousStatus: 'AVAILABLE' as const,
+          newStatus: 'EXPIRED' as const,
+          performedByUserId: 'system-worker',
+          relatedRequestId: null,
+          relatedTransferId: null,
+          reason: 'Automated expiry reconciliation',
+          occurredAt: nowIso,
+        })),
+        { ordered: false }
+      );
+    }
   }
 
-  // 2. Flag units approaching expiry within 72 hours
+  // 2. Flag units approaching expiry within 72 hours with projected fields
   const approaching = await dbConnection.collections.bloodUnits
-    .find({
-      status: 'AVAILABLE',
-      screeningStatus: 'CLEARED',
-      expiresAt: { $gt: nowIso, $lte: soonIso },
-    })
-    .limit(100)
+    .find(
+      {
+        status: 'AVAILABLE',
+        screeningStatus: 'CLEARED',
+        expiresAt: { $gt: nowIso, $lte: soonIso },
+      },
+      { projection: { organizationId: 1, bloodGroup: 1, component: 1 } }
+    )
+    .limit(200)
     .toArray();
 
   const grouped = new Map<string, { organizationId: string; bloodGroup: BloodGroup; component: BloodComponent; count: number }>();
@@ -66,21 +77,22 @@ async function scanExpiringInventory(dbConnection: DatabaseConnection): Promise<
     grouped.set(key, existing);
   }
 
-  let alertsCreated = 0;
   const dayBucket = nowIso.slice(0, 10);
-  for (const item of grouped.values()) {
-    const created = await upsertLogicalAlert(dbConnection.collections, {
-      dedupeKey: `expiry:${item.organizationId}:${item.bloodGroup}:${item.component}:${dayBucket}`,
-      organizationId: item.organizationId,
-      alertType: 'APPROACHING_EXPIRY',
-      severity: item.component === 'PLATELETS' ? 'HIGH' : 'MEDIUM',
-      bloodGroup: item.bloodGroup,
-      component: item.component,
-      title: `${item.count} ${item.bloodGroup} ${item.component} Unit(s) Approaching Expiry`,
-      message: `${item.count} cleared unit(s) expire within 72 hours; prioritize local issue or redistribution.`,
-    });
-    if (created) alertsCreated += 1;
-  }
+  const alertResults = await Promise.all(
+    Array.from(grouped.values()).map((item) =>
+      upsertLogicalAlert(dbConnection.collections, {
+        dedupeKey: `expiry:${item.organizationId}:${item.bloodGroup}:${item.component}:${dayBucket}`,
+        organizationId: item.organizationId,
+        alertType: 'APPROACHING_EXPIRY',
+        severity: item.component === 'PLATELETS' ? 'HIGH' : 'MEDIUM',
+        bloodGroup: item.bloodGroup,
+        component: item.component,
+        title: `${item.count} ${item.bloodGroup} ${item.component} Unit(s) Approaching Expiry`,
+        message: `${item.count} cleared unit(s) expire within 72 hours; prioritize local issue or redistribution.`,
+      })
+    )
+  );
+  const alertsCreated = alertResults.filter(Boolean).length;
 
   return expiredUnits.length + alertsCreated;
 }
