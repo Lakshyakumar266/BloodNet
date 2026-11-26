@@ -1,9 +1,157 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: bio-earthy-clinical · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · warm stone canvas, deep botanical teal navigation/primary, slate-green ink, restrained crimson strictly for clinical shortages */
+
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 :root {
-  color-scheme: light;
+  --font-sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Space Grotesk", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --background: #f6f5f0;
+  --foreground: #19221f;
+  --card: #ffffff;
+  --card-foreground: #19221f;
+  --popover: #ffffff;
+  --popover-foreground: #19221f;
+  --primary: #0f6466;
+  --primary-foreground: #f7fbfa;
+  --secondary: #eaece7;
+  --secondary-foreground: #1e2d28;
+  --muted: #efede6;
+  --muted-foreground: #55625d;
+  --accent: #e3efea;
+  --accent-foreground: #0b4f50;
+  --destructive: #c23b3b;
+  --destructive-foreground: #ffffff;
+  --border: #dfdcd2;
+  --input: #c9c5b8;
+  --ring: #0f6466;
+  --sidebar: #eceae1;
+  --sidebar-foreground: #19221f;
+  --radius: 0.625rem;
 }
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+}
+
+html,
 body {
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+  font-family: var(--font-sans);
+  background-color: var(--background);
+  color: var(--foreground);
+  scrollbar-color: var(--input) var(--background);
+}
+
+::selection {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+button:active,
+[role="button"]:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.font-brand {
+  font-family: var(--font-display);
+  letter-spacing: -0.028em;
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-bloodnet h1,
+.prose-bloodnet h2,
+.prose-bloodnet h3 {
+  color: var(--foreground);
+  font-weight: 600;
+  margin-top: 0.9rem;
+  margin-bottom: 0.35rem;
+  text-wrap: balance;
+}
+
+.prose-bloodnet p {
+  margin-top: 0.35rem;
+  margin-bottom: 0.45rem;
+  line-height: 1.62;
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+.prose-bloodnet ul,
+.prose-bloodnet ol {
+  margin-top: 0.35rem;
+  margin-bottom: 0.55rem;
+  padding-left: 1.25rem;
+}
+
+.prose-bloodnet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.prose-bloodnet th,
+.prose-bloodnet td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+}
+
+.prose-bloodnet th {
+  background-color: var(--secondary);
+  font-weight: 600;
+}
+
+.prose-bloodnet code {
+  border-radius: 0.35rem;
+  background-color: var(--secondary);
+  padding: 0.1rem 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  color: var(--foreground);
 }

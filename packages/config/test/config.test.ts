@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadServerEnv, loadWorkerEnv } from '../src/index.js';
+import { loadServerEnv, loadWorkerEnv, resolveLlmSettings } from '../src/index.js';
 
 describe('@bloodnet/config', () => {
   it('loads valid default server environment', () => {
@@ -16,5 +16,28 @@ describe('@bloodnet/config', () => {
   it('parses worker boolean flags properly', () => {
     const env = loadWorkerEnv({ WORKER_ENABLE_CHANGE_STREAMS: 'true' });
     expect(env.WORKER_ENABLE_CHANGE_STREAMS).toBe(true);
+  });
+
+  it('switches cleanly between OpenRouter and Mistral based on LLM_PROVIDER', () => {
+    const openRouter = resolveLlmSettings({
+      LLM_PROVIDER: 'openrouter',
+      OPENROUTER_API_KEY: 'or-key',
+      MISTRAL_API_KEY: 'ms-key',
+      OPENROUTER_MODEL: 'openrouter/auto',
+      MISTRAL_MODEL: 'mistral-small-latest',
+    });
+    expect(openRouter.provider).toBe('openrouter');
+    expect(openRouter.baseUrl).toBe('https://openrouter.ai/api/v1');
+
+    const mistral = resolveLlmSettings({
+      LLM_PROVIDER: 'mistral',
+      OPENROUTER_API_KEY: 'or-key',
+      MISTRAL_API_KEY: 'ms-key',
+      OPENROUTER_MODEL: 'openrouter/auto',
+      MISTRAL_MODEL: 'mistral-small-latest',
+    });
+    expect(mistral.provider).toBe('mistral');
+    expect(mistral.baseUrl).toBe('https://api.mistral.ai/v1');
+    expect(mistral.model).toBe('mistral-small-latest');
   });
 });

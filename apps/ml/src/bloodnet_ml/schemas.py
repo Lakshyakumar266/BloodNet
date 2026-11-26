@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal
+
 from pydantic import BaseModel, Field
 
 BloodGroup = Literal["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"]
@@ -35,6 +36,7 @@ class ForecastResponse(BaseModel):
     component: BloodComponent
     horizon: ForecastHorizon
     predictedDemandUnits: float = Field(ge=0)
+    dailyForecast: list[float] = Field(default_factory=list)
     confidenceLower: float = Field(ge=0)
     confidenceUpper: float = Field(ge=0)
     modelName: str

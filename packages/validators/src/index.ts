@@ -94,7 +94,61 @@ export const CreateBloodRequestSchema = z.object({
 
 export const LoginRequestSchema = z.object({
   email: z.email(),
+  password: z.string().min(6).max(128),
+});
+
+export const CreateUserSchema = z.object({
+  email: z.email(),
+  fullName: z.string().trim().min(2).max(120),
+  role: UserRoleSchema,
+  organizationId: z.string().min(1).nullable().default(null),
   password: z.string().min(8).max(128),
+});
+
+export const UpdateUserSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  role: UserRoleSchema.optional(),
+  organizationId: z.string().min(1).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const RecommendationDecisionSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const UpdateTransferStatusSchema = z.object({
+  transferStatus: z.enum(['IN_TRANSIT', 'RECEIVED', 'CANCELLED', 'FAILED']),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const TriggerForecastSchema = z.object({
+  organizationId: z.string().min(1).optional(),
+  bloodGroup: BloodGroupSchema.optional(),
+  component: BloodComponentSchema.optional(),
+  horizon: ForecastHorizonSchema.default('72H'),
+});
+
+export const SimulateSpikeSchema = z.object({
+  organizationId: z.string().min(1),
+  bloodGroup: BloodGroupSchema.default('O-'),
+  component: BloodComponentSchema.default('RBC'),
+  spikeUnits: z.number().int().min(1).max(200).default(14),
+});
+
+export const ImportConsumptionSchema = z.object({
+  items: z.array(RecordConsumptionSchema).min(1).max(500),
+});
+
+export const ChatMessageInputSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().trim().min(1).max(4000),
+});
+
+export const AssistantQuerySchema = z.object({
+  question: z.string().trim().min(2).max(1200),
+  organizationId: z.string().min(1).optional(),
+  history: z.array(ChatMessageInputSchema).max(12).optional(),
 });
 
 export function validateUnitExpiryWindow(collectedAt: string, expiresAt: string): boolean {

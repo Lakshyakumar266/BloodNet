@@ -17,22 +17,33 @@
     "@bloodnet/contracts": "workspace:*",
     "@bloodnet/types": "workspace:*",
     "@bloodnet/ui": "workspace:*",
-    "leaflet": "catalog:",
+    "@radix-ui/react-dialog": "catalog:",
+    "@radix-ui/react-tabs": "catalog:",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
+    "d3-geo": "catalog:",
     "lucide-react": "catalog:",
+    "motion": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-leaflet": "catalog:",
-    "recharts": "catalog:"
+    "react-markdown": "catalog:",
+    "recharts": "catalog:",
+    "remark-gfm": "catalog:",
+    "tailwind-merge": "catalog:",
+    "topojson-client": "catalog:"
   },
   "devDependencies": {
+    "@tailwindcss/typography": "catalog:",
     "@tailwindcss/vite": "catalog:",
-    "@types/leaflet": "catalog:",
+    "@types/d3-geo": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@types/topojson-client": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   }
 }

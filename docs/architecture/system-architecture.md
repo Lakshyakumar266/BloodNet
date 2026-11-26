@@ -22,6 +22,7 @@ packages/
 ├── validators/-> Runtime Zod schemas for API & domain boundaries
 ├── contracts/ -> Shared API, event, job, and ML service contracts
 ├── database/  -> Official MongoDB driver wrapper, indexes, repositories
+├── llm/       -> Provider-independent external LLM/SLM explanation client
 ├── api-client/-> Typed HTTP client for apps/web
 └── ui/        -> Shared UI primitives and utilities
 ```

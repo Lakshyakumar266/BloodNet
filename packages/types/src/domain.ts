@@ -211,6 +211,7 @@ export interface PredictionRecord {
   component: BloodComponent;
   horizon: ForecastHorizon;
   predictedDemandUnits: number;
+  dailyForecast?: number[];
   confidenceLower: number;
   confidenceUpper: number;
   modelName: string;

@@ -183,6 +183,62 @@ export function getCompatibleDonorGroups(
   });
 }
 
+export interface ComponentStorageStandard {
+  component: BloodComponent;
+  storageTempRange: string;
+  shelfLifeDays: number;
+  handlingNote: string;
+}
+
+export const COMPONENT_STORAGE_STANDARDS: Record<BloodComponent, ComponentStorageStandard> = {
+  RBC: {
+    component: 'RBC',
+    storageTempRange: '+2°C to +6°C',
+    shelfLifeDays: 42,
+    handlingNote: 'SAGM additive solution; monitored blood bank refrigerator.',
+  },
+  PLASMA: {
+    component: 'PLASMA',
+    storageTempRange: '<= -30°C',
+    shelfLifeDays: 365,
+    handlingNote: 'Fresh Frozen Plasma; thaw at 30°C to 37°C prior to clinical issue.',
+  },
+  PLATELETS: {
+    component: 'PLATELETS',
+    storageTempRange: '+20°C to +24°C',
+    shelfLifeDays: 5,
+    handlingNote: 'Requires continuous gentle agitation on platelet incubator/agitator.',
+  },
+};
+
+export const INDIA_BLOOD_GROUP_DISTRIBUTION: Record<BloodGroup, number> = {
+  'O+': 0.351,
+  'B+': 0.305,
+  'A+': 0.216,
+  'AB+': 0.073,
+  'O-': 0.019,
+  'B-': 0.013,
+  'A-': 0.011,
+  'AB-': 0.006,
+};
+
+export function haversineDistanceKm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number }
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const lat1 = toRad(a.latitude);
+  const lat2 = toRad(b.latitude);
+
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLon = Math.sin(dLon / 2);
+  const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLon * sinDLon;
+  return Number((2 * earthRadiusKm * Math.asin(Math.min(1, Math.sqrt(h)))).toFixed(1));
+}
+
 export function isUnitEligibleForSupply(
   unit: Pick<BloodUnit, 'status' | 'screeningStatus' | 'expiresAt' | 'reservedForRequestId'>,
   referenceTime: Date = new Date(),

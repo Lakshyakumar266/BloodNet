@@ -13,6 +13,7 @@ import type {
   TransferRecommendation,
   User,
 } from '@bloodnet/types';
+import dns from 'node:dns';
 import { type Collection, type Db, MongoClient } from 'mongodb';
 
 export const COLLECTIONS = {
@@ -77,6 +78,13 @@ export function getCollections(db: Db): BloodNetCollections {
 }
 
 export async function connectDatabase(uri: string, dbName: string): Promise<DatabaseConnection> {
+  if (uri.startsWith('mongodb+srv://')) {
+    const servers = dns.getServers();
+    if (servers.length === 0 || servers.every((s) => s === '127.0.0.1' || s === '::1')) {
+      dns.setServers(['8.8.8.8', '1.1.1.1']);
+    }
+  }
+
   const client = new MongoClient(uri, {
     serverSelectionTimeoutMS: 5000,
   });
@@ -162,3 +170,5 @@ export async function ensureIndexes(db: Db): Promise<void> {
     cols.auditLogs.createIndex({ actorUserId: 1, occurredAt: -1 }),
   ]);
 }
+
+export * from './intelligence.js';

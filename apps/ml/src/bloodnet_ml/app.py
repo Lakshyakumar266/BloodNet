@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from fastapi import FastAPI
 
 from .forecaster import MODEL_VERSION, generate_forecast
@@ -19,7 +20,7 @@ def health() -> dict[str, str]:
         "status": "ok",
         "service": "bloodnet-ml",
         "version": MODEL_VERSION,
-        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
     }
 
 

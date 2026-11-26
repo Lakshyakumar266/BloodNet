@@ -41,6 +41,34 @@ describe('@bloodnet/server API foundation', () => {
     expect(response.statusCode).toBe(401);
   });
 
+  it('enforces NETWORK_ADMIN role on organization creation', async () => {
+    const token = app.jwt.sign({
+      userId: 'user-1',
+      email: 'op@hospital-a.example',
+      role: 'INVENTORY_OPERATOR',
+      organizationId: 'org-a',
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/organizations',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        name: 'Unauthorized Org',
+        type: 'HOSPITAL',
+        address: 'Main Road',
+        city: 'Delhi',
+        state: 'Delhi',
+        coordinates: null,
+        contactEmail: 'admin@org.example',
+        contactPhone: '+91-11-00000000',
+        isSimulated: true,
+      },
+    });
+
+    expect(response.statusCode).toBe(403);
+  });
+
   it('enforces organization isolation on inventory registration', async () => {
     const token = app.jwt.sign({
       userId: 'user-1',

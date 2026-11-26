@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 import numpy as np
 import pandas as pd
 from statsmodels.tsa.holtwinters import ExponentialSmoothing, SimpleExpSmoothing
@@ -69,7 +70,7 @@ def _fit_and_predict(series: pd.Series, steps: int) -> tuple[np.ndarray, str]:
         ).fit(optimized=True)
         preds = np.clip(model.forecast(steps=steps).to_numpy(dtype=float), 0.0, None)
         return preds, "holt-winters-additive-weekly"
-    except Exception:
+    except (ValueError, RuntimeError, np.linalg.LinAlgError):
         simple = SimpleExpSmoothing(series, initialization_method="estimated").fit(optimized=True)
         preds = np.clip(simple.forecast(steps=steps).to_numpy(dtype=float), 0.0, None)
         return preds, "simple-exponential-smoothing"
@@ -78,8 +79,8 @@ def _fit_and_predict(series: pd.Series, steps: int) -> tuple[np.ndarray, str]:
 def generate_forecast(request: ForecastRequest) -> ForecastResponse:
     series = _prepare_daily_series(request)
     steps = HORIZON_DAYS[request.horizon]
-    data_points = int(len(series))
-    now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    data_points = len(series)
+    now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
     if data_points == 0:
         return ForecastResponse(
@@ -88,6 +89,7 @@ def generate_forecast(request: ForecastRequest) -> ForecastResponse:
             component=request.component,
             horizon=request.horizon,
             predictedDemandUnits=0.0,
+            dailyForecast=[0.0 for _ in range(steps)],
             confidenceLower=0.0,
             confidenceUpper=0.0,
             modelName="empty-history-fallback",
@@ -125,6 +127,7 @@ def generate_forecast(request: ForecastRequest) -> ForecastResponse:
         component=request.component,
         horizon=request.horizon,
         predictedDemandUnits=round(total_predicted, 2),
+        dailyForecast=[round(float(v), 2) for v in daily_forecast],
         confidenceLower=round(lower, 2),
         confidenceUpper=round(upper, 2),
         modelName=model_name,

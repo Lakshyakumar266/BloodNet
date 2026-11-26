@@ -21,8 +21,8 @@
 - **Validation & Contracts:** Zod v4 (`zod/v4` or standard `zod` v4) shared from `./packages/validators` and `./packages/contracts`.
   - Note from Fastify 5 + `fastify-type-provider-zod` research: register `@fastify/swagger` with `createJsonSchemaTransform()`, and call `setValidatorCompiler` + `setSerializerCompiler` on the Fastify instance.
   - Note on Fastify 5: `req.params` has a null prototype; use `Object.hasOwn(...)` rather than `.hasOwnProperty()`.
-- **Database:** Official MongoDB Node.js driver (`mongodb` v6.x) directly without Mongoose, matching `./GUIDLINES.md` Section 2.3.
-- **Database Testing:** `mongodb-memory-server` with Vitest so integration tests run deterministically on developer machines without requiring a globally installed `mongod` service.
+- **Database:** Official MongoDB Node.js driver (`mongodb` v7.x) directly without Mongoose, matching `./GUIDLINES.md` Section 2.3, connecting to MongoDB Atlas (or local MongoDB) via `MONGODB_URI` in `./.env`.
+- **Database Testing:** Vitest unit/index-registration tests with driver abstractions (no `mongodb-memory-server`).
 - **Background Worker:** Independent Node.js process (`./apps/worker`) reading persisted `events` and `jobs` collections in MongoDB, supporting retry with exponential backoff, idempotency keys, heartbeat tracking, and scheduled reconciliation fallback (for deployments without replica-set Change Streams).
 
 ---

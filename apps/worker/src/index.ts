@@ -1,8 +1,94 @@
-import { loadWorkerEnv } from '@bloodnet/config';
-import { connectDatabase, ensureIndexes, type DatabaseConnection } from '@bloodnet/database';
+import { loadWorkerEnv, type WorkerEnv } from '@bloodnet/config';
+import {
+  connectDatabase,
+  type DatabaseConnection,
+  ensureIndexes,
+  runForecastAndRiskForCombo,
+  upsertLogicalAlert,
+} from '@bloodnet/database';
+import type { BloodComponent, BloodGroup } from '@bloodnet/types';
+import { randomUUID } from 'node:crypto';
 import { computeRetryBackoffMs } from './risk-engine.js';
 
-async function processPendingEventsOnce(dbConnection: DatabaseConnection): Promise<number> {
+async function scanExpiringInventory(dbConnection: DatabaseConnection): Promise<number> {
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const soonIso = new Date(now.getTime() + 72 * 60 * 60 * 1000).toISOString();
+
+  // 1. Transition past-expiry AVAILABLE units to EXPIRED cleanly with movement history
+  const expiredUnits = await dbConnection.collections.bloodUnits
+    .find({ status: 'AVAILABLE', expiresAt: { $lte: nowIso } })
+    .limit(100)
+    .toArray();
+
+  for (const unit of expiredUnits) {
+    const modified = await dbConnection.collections.bloodUnits.findOneAndUpdate(
+      { id: unit.id, status: 'AVAILABLE' },
+      { $set: { status: 'EXPIRED', updatedAt: nowIso } }
+    );
+    if (!modified) continue;
+
+    await dbConnection.collections.inventoryMovements.insertOne({
+      id: randomUUID(),
+      unitId: unit.id,
+      organizationId: unit.organizationId,
+      movementType: 'EXPIRED',
+      previousStatus: 'AVAILABLE',
+      newStatus: 'EXPIRED',
+      performedByUserId: 'system-worker',
+      relatedRequestId: null,
+      relatedTransferId: null,
+      reason: 'Automated expiry reconciliation',
+      occurredAt: nowIso,
+    });
+  }
+
+  // 2. Flag units approaching expiry within 72 hours
+  const approaching = await dbConnection.collections.bloodUnits
+    .find({
+      status: 'AVAILABLE',
+      screeningStatus: 'CLEARED',
+      expiresAt: { $gt: nowIso, $lte: soonIso },
+    })
+    .limit(100)
+    .toArray();
+
+  const grouped = new Map<string, { organizationId: string; bloodGroup: BloodGroup; component: BloodComponent; count: number }>();
+  for (const u of approaching) {
+    const key = `${u.organizationId}:${u.bloodGroup}:${u.component}`;
+    const existing = grouped.get(key) ?? {
+      organizationId: u.organizationId,
+      bloodGroup: u.bloodGroup,
+      component: u.component,
+      count: 0,
+    };
+    existing.count += 1;
+    grouped.set(key, existing);
+  }
+
+  let alertsCreated = 0;
+  const dayBucket = nowIso.slice(0, 10);
+  for (const item of grouped.values()) {
+    const created = await upsertLogicalAlert(dbConnection.collections, {
+      dedupeKey: `expiry:${item.organizationId}:${item.bloodGroup}:${item.component}:${dayBucket}`,
+      organizationId: item.organizationId,
+      alertType: 'APPROACHING_EXPIRY',
+      severity: item.component === 'PLATELETS' ? 'HIGH' : 'MEDIUM',
+      bloodGroup: item.bloodGroup,
+      component: item.component,
+      title: `${item.count} ${item.bloodGroup} ${item.component} Unit(s) Approaching Expiry`,
+      message: `${item.count} cleared unit(s) expire within 72 hours; prioritize local issue or redistribution.`,
+    });
+    if (created) alertsCreated += 1;
+  }
+
+  return expiredUnits.length + alertsCreated;
+}
+
+async function processPendingEventsOnce(
+  dbConnection: DatabaseConnection,
+  env: WorkerEnv
+): Promise<number> {
   const pendingEvents = await dbConnection.collections.events
     .find({ status: 'PENDING' })
     .sort({ occurredAt: 1 })
@@ -23,6 +109,36 @@ async function processPendingEventsOnce(dbConnection: DatabaseConnection): Promi
     }
 
     try {
+      const payload = claimed.payload as {
+        bloodGroup?: BloodGroup;
+        component?: BloodComponent;
+      };
+
+      if (
+        claimed.organizationId &&
+        payload.bloodGroup &&
+        payload.component &&
+        (claimed.eventType === 'blood.unit.registered' ||
+          claimed.eventType === 'blood.unit.status_changed' ||
+          claimed.eventType === 'blood.consumption.recorded')
+      ) {
+        const org = await dbConnection.collections.organizations.findOne({
+          id: claimed.organizationId,
+        });
+        if (org) {
+          await runForecastAndRiskForCombo({
+            collections: dbConnection.collections,
+            mlServiceUrl: env.ML_SERVICE_URL,
+            mlTimeoutMs: env.ML_REQUEST_TIMEOUT_MS,
+            organizationId: org.id,
+            organizationName: org.name,
+            bloodGroup: payload.bloodGroup,
+            component: payload.component,
+            horizon: '72H',
+          });
+        }
+      }
+
       await dbConnection.collections.events.updateOne(
         { id: event.id },
         {
@@ -51,11 +167,103 @@ async function processPendingEventsOnce(dbConnection: DatabaseConnection): Promi
   return processedCount;
 }
 
+async function recordHeartbeat(
+  dbConnection: DatabaseConnection,
+  workerId: string
+): Promise<void> {
+  const now = new Date().toISOString();
+  await dbConnection.collections.jobs.updateOne(
+    { idempotencyKey: `heartbeat:${workerId}` },
+    {
+      $set: {
+        jobType: 'WORKER_HEARTBEAT',
+        status: 'COMPLETED',
+        lockedBy: workerId,
+        lockedAt: now,
+        updatedAt: now,
+      },
+      $setOnInsert: {
+        id: `worker-heartbeat-${workerId}`,
+        idempotencyKey: `heartbeat:${workerId}`,
+        payload: {},
+        attempts: 0,
+        maxAttempts: 1,
+        runAt: now,
+        lastError: null,
+        createdAt: now,
+      },
+    },
+    { upsert: true }
+  );
+}
+
+async function processPendingJobsOnce(
+  dbConnection: DatabaseConnection,
+  env: WorkerEnv
+): Promise<number> {
+  const nowIso = new Date().toISOString();
+  const pendingJobs = await dbConnection.collections.jobs
+    .find({
+      jobType: { $ne: 'WORKER_HEARTBEAT' },
+      status: 'QUEUED',
+      runAt: { $lte: nowIso },
+    })
+    .sort({ runAt: 1 })
+    .limit(10)
+    .toArray();
+
+  let doneCount = 0;
+  for (const job of pendingJobs) {
+    const claimed = await dbConnection.collections.jobs.findOneAndUpdate(
+      { id: job.id, status: 'QUEUED' },
+      {
+        $set: { status: 'RUNNING', lockedBy: env.WORKER_ID, lockedAt: nowIso, updatedAt: nowIso },
+        $inc: { attempts: 1 },
+      },
+      { returnDocument: 'after' }
+    );
+    if (!claimed) continue;
+
+    try {
+      if (claimed.jobType === 'SCAN_EXPIRING_UNITS') {
+        await scanExpiringInventory(dbConnection);
+      } else if (claimed.jobType === 'RECONCILE_EVENTS') {
+        await processPendingEventsOnce(dbConnection, env);
+      }
+      await dbConnection.collections.jobs.updateOne(
+        { id: claimed.id },
+        { $set: { status: 'COMPLETED', lastError: null, updatedAt: new Date().toISOString() } }
+      );
+      doneCount += 1;
+    } catch (error) {
+      const nextAttempts = claimed.attempts;
+      const exhausted = nextAttempts >= claimed.maxAttempts;
+      const nextRunAt = new Date(
+        Date.now() + computeRetryBackoffMs(nextAttempts, env.WORKER_POLL_INTERVAL_MS)
+      ).toISOString();
+      await dbConnection.collections.jobs.updateOne(
+        { id: claimed.id },
+        {
+          $set: {
+            status: exhausted ? 'FAILED' : 'QUEUED',
+            runAt: nextRunAt,
+            lockedBy: null,
+            lastError: error instanceof Error ? error.message : String(error),
+            updatedAt: new Date().toISOString(),
+          },
+        }
+      );
+    }
+  }
+  return doneCount;
+}
+
 async function main() {
   const env = loadWorkerEnv();
   let running = true;
   let dbConnection: DatabaseConnection | null = null;
   let consecutiveFailures = 0;
+  let tick = 0;
 
   const shutdown = async () => {
     running = false;
@@ -75,10 +283,19 @@ async function main() {
         await ensureIndexes(dbConnection.db);
       }
 
-      const count = await processPendingEventsOnce(dbConnection);
+      await recordHeartbeat(dbConnection, env.WORKER_ID);
+      const processed = await processPendingEventsOnce(dbConnection, env);
+      const processedJobs = await processPendingJobsOnce(dbConnection, env);
+      tick += 1;
+      if (tick % 6 === 1) {
+        await scanExpiringInventory(dbConnection);
+      }
+
       consecutiveFailures = 0;
-      if (count > 0) {
-        console.info(`[bloodnet-worker:${env.WORKER_ID}] Processed ${count} persisted events.`);
+      if (processed > 0 || processedJobs > 0) {
+        console.info(
+          `[bloodnet-worker:${env.WORKER_ID}] Processed ${processed} event(s), ${processedJobs} job(s).`
+        );
       }
       await new Promise((resolve) => setTimeout(resolve, env.WORKER_POLL_INTERVAL_MS));
     } catch (error) {

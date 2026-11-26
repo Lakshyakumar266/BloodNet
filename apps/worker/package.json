@@ -17,6 +17,7 @@
     "@bloodnet/config": "workspace:*",
     "@bloodnet/contracts": "workspace:*",
     "@bloodnet/database": "workspace:*",
+    "@bloodnet/llm": "workspace:*",
     "@bloodnet/types": "workspace:*"
   },
   "devDependencies": {

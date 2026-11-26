@@ -1,5 +1,6 @@
 import type { UserRole } from '@bloodnet/types';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export interface AuthPrincipal {
   userId: string;
@@ -13,6 +14,24 @@ declare module '@fastify/jwt' {
     payload: AuthPrincipal;
     user: AuthPrincipal;
   }
+}
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+
+  const actualBuf = scryptSync(password, salt, 64);
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(actualBuf, expectedBuf);
 }
 
 export function requireAuth() {

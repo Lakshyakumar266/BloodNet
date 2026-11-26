@@ -13,12 +13,17 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm test",
+    "seed": "tsx scripts/seed/seed-demo.ts",
     "clean": "turbo run clean"
   },
   "devDependencies": {
+    "@bloodnet/config": "workspace:*",
+    "@bloodnet/database": "workspace:*",
+    "@bloodnet/types": "workspace:*",
     "@eslint/js": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "tsx": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",

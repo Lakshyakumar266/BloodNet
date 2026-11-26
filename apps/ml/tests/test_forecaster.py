@@ -1,9 +1,9 @@
-from datetime import date, timedelta
 import math
+from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
 from bloodnet_ml.app import app
-
 
 client = TestClient(app)
 
@@ -65,4 +65,6 @@ def test_weekly_seasonal_history_uses_holtwinters_and_time_validation() -> None:
     assert body["modelName"] == "holt-winters-additive-weekly"
     assert body["metrics"] is not None
     assert body["metrics"]["wape"] < 0.25
+    assert len(body["dailyForecast"]) == 7
+    assert math.isclose(sum(body["dailyForecast"]), body["predictedDemandUnits"], abs_tol=0.1)
     assert body["confidenceLower"] <= body["predictedDemandUnits"] <= body["confidenceUpper"]
