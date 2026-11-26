@@ -52,4 +52,26 @@ describe('@bloodnet/config', () => {
     expect(env.SERVE_STATIC_WEB).toBe(true);
     expect(env.STATIC_WEB_DIR).toBe('/app/apps/web/dist');
   });
+
+  it('enforces strong non-default JWT_SECRET in production', () => {
+    expect(() =>
+      loadServerEnv({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'dev-only-jwt-secret-replace-in-production',
+      })
+    ).toThrow(/Production JWT_SECRET/);
+
+    expect(() =>
+      loadServerEnv({
+        NODE_ENV: 'production',
+        JWT_SECRET: 'short-secret-123',
+      })
+    ).toThrow(/Production JWT_SECRET/);
+
+    const prod = loadServerEnv({
+      NODE_ENV: 'production',
+      JWT_SECRET: 'prod-unique-secret-key-with-at-least-32-chars',
+    });
+    expect(prod.NODE_ENV).toBe('production');
+  });
 });

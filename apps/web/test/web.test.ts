@@ -1,6 +1,14 @@
+import { BloodNetApiClient } from '@bloodnet/api-client';
 import { geoMercator, geoPath } from 'd3-geo';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { feature } from 'topojson-client';
 import { describe, expect, it } from 'vitest';
+import { LoginView } from '../src/components/LoginView';
+import { NetworkMapView } from '../src/components/NetworkMapView';
+import { OverviewWorkspace } from '../src/components/OverviewWorkspace';
+import type { WorkspaceState } from '../src/components/operations-shared';
+import { StockAndUsageWorkspace } from '../src/components/StockAndUsageWorkspace';
 import indiaStatesTopo from '../src/data/india-states.topo.json';
 import {
   formatComponentName,
@@ -62,5 +70,115 @@ describe('@bloodnet/web navigation', () => {
     expect(delhi![0]).toBeGreaterThan(24);
     expect(delhi![0]).toBeLessThan(576);
     expect(kochi![1]).toBeGreaterThan(delhi![1]);
+  });
+
+  it('renders accessible login controls without hardcoded passwords', () => {
+    const html = renderToStaticMarkup(
+      createElement(LoginView, {
+        onLogin: async () => undefined,
+        serviceHealthy: true,
+      })
+    );
+    expect(html).toContain('for="login-email"');
+    expect(html).toContain('for="login-password"');
+    expect(html).not.toContain('BloodNet@2026');
+  });
+
+  it('renders semantic button KPI cards, scoped table headers, and accessible map pins', () => {
+    const client = new BloodNetApiClient({ baseUrl: 'http://localhost:4000' });
+    const state: WorkspaceState = {
+      user: {
+        id: 'u-1',
+        email: 'admin@bloodnet.example',
+        fullName: 'Dr. Kavita Deshmukh',
+        role: 'NETWORK_ADMIN',
+        organizationId: null,
+        isActive: true,
+      },
+      summary: {
+        totalOrganizations: 1,
+        totalAvailableUnits: 4,
+        expiringSoonUnits: 1,
+        criticalRiskCount: 1,
+        highRiskCount: 0,
+        unreadAlertsCount: 2,
+        pendingRequestsCount: 1,
+        activeTransfersCount: 1,
+        lastUpdatedAt: '2026-11-26T00:00:00.000Z',
+      },
+      organizations: [
+        {
+          id: 'org-1',
+          name: 'AIIMS Blood Centre',
+          type: 'HOSPITAL',
+          address: 'Ansari Nagar',
+          city: 'New Delhi',
+          state: 'Delhi',
+          coordinates: { latitude: 28.567, longitude: 77.21 },
+          contactEmail: 'blood@aiims.example',
+          contactPhone: '+91-11-26588500',
+          isActive: true,
+          isSimulated: false,
+          createdAt: '2026-11-20T00:00:00.000Z',
+          updatedAt: '2026-11-20T00:00:00.000Z',
+        },
+      ],
+      units: [
+        {
+          id: 'unit-1',
+          unitCode: 'BN-10001',
+          organizationId: 'org-1',
+          bloodGroup: 'O-',
+          component: 'RBC',
+          status: 'AVAILABLE',
+          screeningStatus: 'CLEARED',
+          collectedAt: '2026-11-20T00:00:00.000Z',
+          expiresAt: '2026-12-20T00:00:00.000Z',
+          storageLocation: 'ColdRoom-A1',
+          volumeMl: 350,
+          reservedForRequestId: null,
+          dataSource: 'ACTUAL',
+          createdAt: '2026-11-20T00:00:00.000Z',
+          updatedAt: '2026-11-20T00:00:00.000Z',
+        },
+      ],
+      movements: [],
+      consumption: [],
+      requests: [],
+      recommendations: [],
+      predictions: [],
+      risks: [],
+    };
+
+    const overviewHtml = renderToStaticMarkup(
+      createElement(OverviewWorkspace, {
+        state,
+        client,
+        onRefresh: async () => undefined,
+        onNavigate: () => undefined,
+      })
+    );
+    expect(overviewHtml).toContain('aria-label="Ready Blood Units: 4 cleared across 1 facilities');
+    expect(overviewHtml).toContain('role="img"');
+
+    const stockHtml = renderToStaticMarkup(
+      createElement(StockAndUsageWorkspace, {
+        state,
+        client,
+        onRefresh: async () => undefined,
+      })
+    );
+    expect(stockHtml).toContain('scope="col"');
+
+    const mapHtml = renderToStaticMarkup(
+      createElement(NetworkMapView, {
+        organizations: state.organizations,
+        risks: state.risks,
+        recommendations: state.recommendations,
+      })
+    );
+    expect(mapHtml).toContain('role="button"');
+    expect(mapHtml).toContain('tabindex="0"');
+    expect(mapHtml).toContain('AIIMS Blood Centre (New Delhi)');
   });
 });

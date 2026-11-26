@@ -68,3 +68,55 @@ def test_weekly_seasonal_history_uses_holtwinters_and_time_validation() -> None:
     assert len(body["dailyForecast"]) == 7
     assert math.isclose(sum(body["dailyForecast"]), body["predictedDemandUnits"], abs_tol=0.1)
     assert body["confidenceLower"] <= body["predictedDemandUnits"] <= body["confidenceUpper"]
+
+
+def test_72h_forecast_returns_three_daily_buckets() -> None:
+    start = date(2026, 11, 1)
+    history = [
+        {"date": (start + timedelta(days=day)).isoformat(), "quantityUnits": 8.0 + (day % 3)}
+        for day in range(18)
+    ]
+    resp = client.post(
+        "/forecast",
+        json={
+            "organizationId": "org-1",
+            "bloodGroup": "A+",
+            "component": "PLATELETS",
+            "horizon": "72H",
+            "history": history,
+            "isSimulated": False,
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["horizon"] == "72H"
+    assert len(body["dailyForecast"]) == 3
+    assert body["dataPointsUsed"] == 18
+
+
+def test_empty_history_and_invalid_group_validation() -> None:
+    empty_resp = client.post(
+        "/forecast",
+        json={
+            "organizationId": "org-1",
+            "bloodGroup": "O-",
+            "component": "RBC",
+            "horizon": "24H",
+            "history": [],
+        },
+    )
+    assert empty_resp.status_code == 200
+    assert empty_resp.json()["insufficientData"] is True
+    assert empty_resp.json()["predictedDemandUnits"] == 0.0
+
+    invalid_resp = client.post(
+        "/forecast",
+        json={
+            "organizationId": "org-1",
+            "bloodGroup": "X+",
+            "component": "RBC",
+            "horizon": "24H",
+            "history": [],
+        },
+    )
+    assert invalid_resp.status_code == 422
