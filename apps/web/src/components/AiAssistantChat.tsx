@@ -404,7 +404,12 @@ export function AiAssistantChat({
         )
       )}
 
-      <div className={compact ? 'flex-1 min-h-0 overflow-y-auto p-4 bg-background/60' : 'flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6'}>
+      <div
+        role="log"
+        aria-live="polite"
+        aria-label="BloodNet AI conversation"
+        className={compact ? 'flex-1 min-h-0 overflow-y-auto p-4 bg-background/60' : 'flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6'}
+      >
         {renderThreadContent()}
       </div>
 

@@ -7,25 +7,26 @@ import type {
 } from '@bloodnet/contracts';
 import { Menu, X } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { AiAssistantChat } from './components/AiAssistantChat';
 import FilledBellIcon from './components/icons/filled-bell-icon';
 import RefreshIcon from './components/icons/refresh-icon';
 import SparklesIcon from './components/icons/sparkles-icon';
 import Volume2Icon from './components/icons/volume-2-icon';
 import VolumeXIcon from './components/icons/volume-x-icon';
-import { AdminWorkspace, AlertsWorkspace, MapAndForecastsWorkspace } from './components/IntelligenceViews';
 import { LoginView } from './components/LoginView';
-import {
-  CoordinationWorkspace,
-  OverviewWorkspace,
-  StockAndUsageWorkspace,
-  type WorkspaceState,
-} from './components/OperationsViews';
+import type { WorkspaceState } from './components/operations-shared';
 import { playAlertPing } from './lib/alert-ping';
 import { formatRoleName, NAVIGATION_ITEMS, type NavSectionId } from './navigation';
+
+const AiAssistantChat = lazy(() => import('./components/AiAssistantChat').then((m) => ({ default: m.AiAssistantChat })));
+const OverviewWorkspace = lazy(() => import('./components/OverviewWorkspace'));
+const StockAndUsageWorkspace = lazy(() => import('./components/StockAndUsageWorkspace'));
+const CoordinationWorkspace = lazy(() => import('./components/CoordinationWorkspace'));
+const MapAndForecastsWorkspace = lazy(() => import('./components/MapAndForecastsWorkspace'));
+const AlertsWorkspace = lazy(() => import('./components/AlertsWorkspace'));
+const AdminWorkspace = lazy(() => import('./components/AdminWorkspace'));
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
@@ -242,6 +243,18 @@ export function App() {
     seenAlertIdsRef.current = null;
   }
 
+  useEffect(() => {
+    if (!mobileMenuOpen && !chatDrawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setChatDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen, chatDrawerOpen]);
+
   function handleSelectNav(id: NavSectionId) {
     setActiveNav(id);
     setMobileMenuOpen(false);
@@ -273,6 +286,7 @@ export function App() {
             <button
               key={item.id}
               type="button"
+              aria-current={active ? 'page' : undefined}
               onClick={() => handleSelectNav(item.id)}
               className={`relative w-full flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors cursor-pointer ${active
                 ? 'text-primary-foreground'
@@ -309,6 +323,12 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground"
+        >
+          Skip to main content
+        </a>
         {/* Desktop Mineral Porcelain Navigation Rail */}
         <aside className="hidden lg:flex lg:w-64 lg:flex-col shrink-0 bg-sidebar text-sidebar-foreground border-r border-border sticky top-0 h-screen">
           <div className="px-5 py-4 border-b border-border flex items-center gap-3">
@@ -375,6 +395,7 @@ export function App() {
               variant="ghost"
               size="icon"
               aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(true)}
             >
               <Menu className="h-5 w-5" />
@@ -504,7 +525,11 @@ export function App() {
 
         {/* Main Content Area */}
         {isAssistantView ? (
-          <main className="flex-1 min-w-0 h-[calc(100vh-3.5rem)] lg:h-screen flex flex-col overflow-hidden">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex-1 min-w-0 h-[calc(100vh-3.5rem)] lg:h-screen flex flex-col overflow-hidden focus:outline-none"
+          >
             <header className="shrink-0 px-4 sm:px-8 py-3 border-b border-border bg-card flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 BloodNet AI
@@ -513,6 +538,7 @@ export function App() {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-pressed={soundEnabled}
                   onClick={() => {
                     const next = !soundEnabled;
                     setSoundEnabled(next);
@@ -521,9 +547,9 @@ export function App() {
                   title={soundEnabled ? 'Mute alert ping sound' : 'Enable alert ping sound'}
                 >
                   {soundEnabled ? (
-                    <Volume2Icon size={15} className="text-primary" />
+                    <Volume2Icon size={15} className="text-primary" aria-hidden="true" />
                   ) : (
-                    <VolumeXIcon size={15} />
+                    <VolumeXIcon size={15} aria-hidden="true" />
                   )}
                   <span className="hidden sm:inline">
                     {soundEnabled ? 'Alert ping on' : 'Muted'}
@@ -539,10 +565,16 @@ export function App() {
               </div>
             </header>
 
-            <AiAssistantChat client={client} onWorkspaceMutated={loadWorkspace} />
+            <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading BloodNet AI…</div>}>
+              <AiAssistantChat client={client} onWorkspaceMutated={loadWorkspace} />
+            </Suspense>
           </main>
         ) : (
-          <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-6 max-w-7xl mx-auto w-full pb-24">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-6 max-w-7xl mx-auto w-full pb-24 focus:outline-none"
+          >
             <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-4">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-foreground">
@@ -556,6 +588,7 @@ export function App() {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-pressed={soundEnabled}
                   onClick={() => {
                     const next = !soundEnabled;
                     setSoundEnabled(next);
@@ -564,9 +597,9 @@ export function App() {
                   title={soundEnabled ? 'Mute alert ping sound' : 'Enable alert ping sound'}
                 >
                   {soundEnabled ? (
-                    <Volume2Icon size={15} className="text-primary" />
+                    <Volume2Icon size={15} className="text-primary" aria-hidden="true" />
                   ) : (
-                    <VolumeXIcon size={15} />
+                    <VolumeXIcon size={15} aria-hidden="true" />
                   )}
                   <span className="hidden sm:inline">
                     {soundEnabled ? 'Alert ping on' : 'Muted'}
@@ -580,14 +613,14 @@ export function App() {
                   {liveConnected ? 'Live' : 'Synced'}
                 </span>
                 <Button variant="outline" size="sm" disabled={loading} onClick={() => void loadWorkspace()}>
-                  <RefreshIcon size={14} className={loading ? 'animate-spin' : ''} />
+                  <RefreshIcon size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
                   <span>{loading ? 'Updating...' : 'Refresh'}</span>
                 </Button>
               </div>
             </header>
 
             {loadError && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
                 {loadError}
               </div>
             )}
@@ -598,41 +631,43 @@ export function App() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
             >
-              {activeNav === 'overview' && (
-                <OverviewWorkspace
-                  state={state}
-                  client={client}
-                  onRefresh={loadWorkspace}
-                  onNavigate={handleSelectNav}
-                />
-              )}
-              {activeNav === 'stock' && (
-                <StockAndUsageWorkspace state={state} client={client} onRefresh={loadWorkspace} />
-              )}
-              {activeNav === 'coordination' && (
-                <CoordinationWorkspace state={state} client={client} onRefresh={loadWorkspace} />
-              )}
-              {activeNav === 'insights' && (
-                <MapAndForecastsWorkspace state={state} client={client} onRefresh={loadWorkspace} />
-              )}
-              {activeNav === 'alerts' && (
-                <AlertsWorkspace
-                  alerts={alerts}
-                  organizations={state.organizations}
-                  client={client}
-                  onRefresh={loadWorkspace}
-                />
-              )}
-              {activeNav === 'admin' && (
-                <AdminWorkspace
-                  state={state}
-                  users={users}
-                  auditLogs={auditLogs}
-                  workerHealth={workerHealth}
-                  client={client}
-                  onRefresh={loadWorkspace}
-                />
-              )}
+              <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading workspace…</div>}>
+                {activeNav === 'overview' && (
+                  <OverviewWorkspace
+                    state={state}
+                    client={client}
+                    onRefresh={loadWorkspace}
+                    onNavigate={handleSelectNav}
+                  />
+                )}
+                {activeNav === 'stock' && (
+                  <StockAndUsageWorkspace state={state} client={client} onRefresh={loadWorkspace} />
+                )}
+                {activeNav === 'coordination' && (
+                  <CoordinationWorkspace state={state} client={client} onRefresh={loadWorkspace} />
+                )}
+                {activeNav === 'insights' && (
+                  <MapAndForecastsWorkspace state={state} client={client} onRefresh={loadWorkspace} />
+                )}
+                {activeNav === 'alerts' && (
+                  <AlertsWorkspace
+                    alerts={alerts}
+                    organizations={state.organizations}
+                    client={client}
+                    onRefresh={loadWorkspace}
+                  />
+                )}
+                {activeNav === 'admin' && (
+                  <AdminWorkspace
+                    state={state}
+                    users={users}
+                    auditLogs={auditLogs}
+                    workerHealth={workerHealth}
+                    client={client}
+                    onRefresh={loadWorkspace}
+                  />
+                )}
+              </Suspense>
             </motion.div>
           </main>
         )}
@@ -644,18 +679,22 @@ export function App() {
               {chatDrawerOpen ? (
                 <motion.div
                   key="copilot-drawer"
+                  role="dialog"
+                  aria-label="Quick AI Copilot"
                   initial={{ opacity: 0, y: 12, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10, scale: 0.97 }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
                   className="w-[calc(100vw-2rem)] sm:w-[440px] h-[min(560px,calc(100vh-2rem))] shadow-2xl rounded-2xl"
                 >
-                  <AiAssistantChat
-                    client={client}
-                    compact
-                    onClose={() => setChatDrawerOpen(false)}
-                    onWorkspaceMutated={loadWorkspace}
-                  />
+                  <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading BloodNet AI…</div>}>
+                    <AiAssistantChat
+                      client={client}
+                      compact
+                      onClose={() => setChatDrawerOpen(false)}
+                      onWorkspaceMutated={loadWorkspace}
+                    />
+                  </Suspense>
                 </motion.div>
               ) : (
                 <motion.div
@@ -667,10 +706,11 @@ export function App() {
                 >
                   <Button
                     size="lg"
+                    aria-expanded={chatDrawerOpen}
                     onClick={() => setChatDrawerOpen(true)}
                     className="rounded-full shadow-lg px-5"
                   >
-                    <SparklesIcon size={17} />
+                    <SparklesIcon size={17} aria-hidden="true" />
                     <span>Ask AI</span>
                   </Button>
                 </motion.div>

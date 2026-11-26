@@ -6,7 +6,7 @@ import type {
 import type { RiskLevel } from '@bloodnet/types';
 import { geoMercator, geoPath, type GeoPermissibleObjects } from 'd3-geo';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { feature } from 'topojson-client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -55,7 +55,7 @@ interface StatePathItem {
   d: string;
 }
 
-export function NetworkMapView({
+export const NetworkMapView = memo(function NetworkMapView({
   organizations,
   risks,
   recommendations,
@@ -303,11 +303,20 @@ export function NetworkMapView({
                 return (
                   <g
                     key={org.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${org.name} (${org.city})${risk ? `, ${risk.riskLevel.toLowerCase()} risk` : ''}`}
                     transform={`translate(${x}, ${y})`}
                     onClick={() => setSelectedOrgId(org.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedOrgId(org.id);
+                      }
+                    }}
                     onMouseEnter={() => setHoveredOrgId(org.id)}
                     onMouseLeave={() => setHoveredOrgId(null)}
-                    className="cursor-pointer"
+                    className="cursor-pointer focus:outline-none"
                   >
                     {selected && (
                       <circle
@@ -399,4 +408,4 @@ export function NetworkMapView({
       </Card>
     </div>
   );
-}
+});
